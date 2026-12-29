@@ -2,7 +2,7 @@
 import argparse
 import sqlite3
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta 
 
 # defining of CLI arguments
 parser = argparse.ArgumentParser()
@@ -19,14 +19,14 @@ start.add_argument('-d', '--description', type=str, help='description of session
 stop = subparsers.add_parser('stop', help="stop timer help")
 
 short_break = subparsers.add_parser('break', help="starts break session")
-short_break.add_argument('-b', '--begin', help="begins a break session during ongoing session")
-short_break.add_argument('-o', '--over', help="resumes the ongoing session")   
+short_break.add_argument('-b', '--begin', action="store_true", help="begins a break session during ongoing session")
+short_break.add_argument('-o', '--over', action="store_true", help="resumes the ongoing session")   
 
 # acquiring arguments from command
 args = parser.parse_args()
 
 # intiating cursor for sqlite3 connection
-con = sqlite3.connect("test.db")
+con = sqlite3.connect("test2.db")
 cur = con.cursor()
     
 # logics-create
@@ -78,56 +78,60 @@ if args.command == 'create':
 
 # logic-timer-start
 if args.command == 'start':
-    user_id = cur.execute("SELECT value FROM meta WHERE key = 'user_id'")
+    user_id = cur.execute("SELECT value FROM meta WHERE key = 'user_id'").fetchone()[0]
+    session_id = str(uuid.uuid1())
     start_time_str = datetime.now(timezone.utc).isoformat()
     time = args.duration * 60
-    # optionality of description argument
-    if args.description is str:
-        desc = args.description
-    else:
-        desc = None
+    desc = args.description
     cur.execute("""
         INSERT INTO entries(id, user_id, category, sub_category, description, 
         started_at, planned_seconds)
         VALUES (?, ?, ?, ?, ?, ?, ?)
-    """, (uuid.uuid1(), user_id, args.category, args.subcategory, 
-            desc, start_time_str, time,))
+    """, (session_id, user_id, args.category, args.subcategory or 'general', 
+            desc, start_time_str, time))
     con.commit()
 
 # logic-timer-stop
 if args.command == 'stop':
-    start_time = cur.execute("SELECT started_at FROM entries WHERE ended_at IS NULL") 
-    end_time = datetime.now(timezone.utc).isoformat()
-    delta = end_time - start_time
+    rows = cur.execute("SELECT id, started_at FROM entries WHERE ended_at IS NULL").fetchone()
+    entry_id, start_time = rows
+    start_time = datetime.fromisoformat(start_time)
+    end_time = datetime.now(timezone.utc)
 
+    break_row = cur.execute("""
+        SELECT b.started_at, b.ended_at FROM breaks AS b JOIN entries AS e 
+        ON b.entry_id = e.id WHERE e.ended_at IS NULL AND b.ended_at IS NOT NULL
+        """).fetchall()
+    break_duration = timedelta(0)
+    for b_start, b_end in break_row:
+        break_duration += datetime.fromisoformat(b_end) - datetime.fromisoformat(b_start)
+    delta = (end_time - start_time) - break_duration
+    delta_seconds = int(delta.total_seconds())
+    end_time = datetime.isoformat(end_time)
     # breaks = con.execute("SELECT breaks FROM breaks WHERE end_time IS NULL")
 
-    cur.execute("UPDATE entries SET planned_seconds = ? WHERE ended_at IS NULL", (delta,))
+    cur.execute("UPDATE entries SET value = ? WHERE ended_at IS NULL", (delta_seconds,))
     cur.execute("UPDATE entries SET ended_at = ? WHERE ended_at IS NULL", (end_time,))
     con.commit()
     print("session closed")
 
 # logic-break
 # logic-break-start
-if args.command == 'break' and args.command == '--begin':
+if args.command == 'break' and args.begin:
     break_id = str(uuid.uuid1())
     start_time = datetime.now(timezone.utc).isoformat()
-    entry_id = cur.execute("SELECT id FROM entires WHERE ended_at IS NULL") 
-    breaks = con.execute("""
-        INSERT INTO breaks VALUES (?, ?, ?, NULL)
-    """,(break_id, entry_id, start_time,))
+    entry_id = cur.execute("SELECT id FROM entries WHERE ended_at IS NULL").fetchone()[0]
+    con.execute("INSERT INTO breaks VALUES (?, ?, ?, NULL)",(break_id, entry_id, start_time))
     con.commit()
 
 #logic-break-stop
-if args.command == 'break' and args.command == '--over':
-    end_time = datetime.now(timezone.utc).isoformat()
-    start_time = cur.execute("SELECT started_at FROM breaks WHERE ended_at IS NULL")
+if args.command == 'break' and args.over:
+    end_time = datetime.now(timezone.utc)
+    start_time = cur.execute("SELECT started_at FROM breaks WHERE ended_at IS NULL").fetchone()[0]
+    start_time = datetime.fromisoformat(start_time)
     break_delta = end_time - start_time
-    cur.execute("UPDATE breaks SET ended_at = ? WHERE ended_at IS NULL", (end_time,))
+    cur.execute("UPDATE breaks SET ended_at = ? WHERE ended_at IS NULL", (end_time.isoformat(),))
+    con.commit()
+con.close()
 
-
-# started_at = datetime.fromisoformat(started_at_str)
-# ended_at = datetime.now(timezone.utc)
-# diff = ended_at - started_at          # This is a timedelta object
-# elapsed_seconds = int(diff.total_seconds())
 

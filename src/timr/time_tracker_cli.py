@@ -3,6 +3,7 @@ import argparse
 import sqlite3
 import uuid
 from datetime import datetime, timezone, timedelta 
+from pathlib import Path
 
 class database_not_created(Exception):
     pass
@@ -30,12 +31,14 @@ short_break = subparsers.add_parser('break', help="starts the break session with
 short_break.add_argument('-b', '--begin', action="store_true", help="begins a break session during ongoing session")
 short_break.add_argument('-o', '--over', action="store_true", help="resumes the ongoing session")   
 
-# acquiring arguments from command
-args = parser.parse_args()
-
 def main():
+    # acquiring arguments from command
+    args = parser.parse_args()
+
     # intiating cursor for sqlite3 connection
-    con = sqlite3.connect("test2.db")
+    db_dir = Path.home() / ".timr"
+    db_dir.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(db_dir / "timr.db")
     cur = con.cursor()
      
     # logics-create
@@ -141,7 +144,7 @@ def main():
 
         break_status = cur.execute("SELECT id FROM breaks WHERE ended_at IS NULL").fetchone()
         if break_status is not None:
-            raise ongoin_session_exits("There is a ongoing break. please close the break before using the stop command")
+            raise ongoing_session_exists("There is a ongoing break. please close the break before using the stop command")
 
         rows = cur.execute("SELECT id, started_at FROM entries WHERE ended_at IS NULL").fetchone()
         entry_id, start_time = rows

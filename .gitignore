@@ -1,0 +1,9 @@
+# Databases
+*.db
+
+# Python cache & build artifacts
+__pycache__/
+*.egg-info/
+dist/
+build/
+

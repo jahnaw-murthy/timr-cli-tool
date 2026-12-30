@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "timr"
+version = "0.1.0"
+description = "A adult way to track your time at your terms."
+requires-python = ">=3.10"
+
+[project.scripts]
+timr = "timr.time_tracker_cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

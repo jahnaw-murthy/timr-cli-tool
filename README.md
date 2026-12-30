@@ -1,0 +1,1 @@
+This is a CLI tool made to track your time at your terms. The tool tracks your time in a database as focused timed sessions that you pledge to yourself. A pledge and its completion is how we gather small wins and my tools helps you walk the path of focus with you. It uses native python packages. It runs locally just for you.
